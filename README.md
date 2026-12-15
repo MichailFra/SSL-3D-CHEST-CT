@@ -1,6 +1,6 @@
 # Self-Supervised Pretraining on 3D Chest CT
 
-> **Work in progress.** The data pipeline is done; pretraining and evaluation are next.
+> **Work in progress.** The data pipeline and the training code are done; pretraining runs and evaluation are next.
 
 Does self-supervised pretraining help a 3D model classify lung nodules when only a few labels are available?
 
@@ -13,8 +13,8 @@ This project pretrains a 3D masked autoencoder (MAE) on unlabelled chest CT crop
 | Step | Status |
 |---|---|
 | DICOM → 1 mm isotropic volumes → lung window → 64³ patches, with unit tests | ✅ done |
-| PyTorch training loop: mixed precision, warmup + cosine LR, checkpoint/resume, W&B, multi-GPU (DDP) | ⏳ |
-| 3D MAE pretraining (MONAI), mask-ratio ablation 60 / 75 / 90% | ⏳ |
+| PyTorch training loop: mixed precision, warmup + cosine LR, gradient clipping, checkpoint/resume, W&B, multi-GPU (DDP) | ✅ done |
+| 3D MAE pretraining (MONAI), mask-ratio ablation 60 / 75 / 90% | code ✅, runs ⏳ |
 | Nodule malignancy classification with 10 / 25 / 100% of labels: pretrained vs from scratch | ⏳ |
 | Patient-level splits, bootstrap 95% CIs, calibration (ECE), MC dropout uncertainty | ⏳ |
 
@@ -36,16 +36,26 @@ For each patient (`scripts/prepare_data.py`):
 
 Raw DICOM is deleted after each patient, so the run needs little disk space and can be restarted. Each patient takes about 30 seconds.
 
-With 250 patients, pylidc's annotations give about **322 labelled nodules** (228 benign, 94 malignant); 375 nodules with a median rating of 3 are left out.
+With 250 patients, pylidc's annotations give about **322 labelled nodules** (228 benign, 94 malignant); 375 nodules with a median rating of 3 are left out. The runs use 500 patients.
+
+## Pretraining
+
+A 3D masked autoencoder (MAE, He et al. 2022) learns from the unlabelled crops alone: each 64³ crop is cut into 512 cubes of 8³ voxels, most of them are hidden, and the model learns to rebuild the hidden ones from the rest. No radiologist labels are needed.
+
+- **Model:** MONAI's `MaskedAutoEncoderViT`, ViT encoder with 8 layers and width 384 (~15M parameters), light 2-layer decoder.
+- **Loss:** mean squared error on the hidden cubes only, each cube normalised to zero mean and unit variance (as in the MAE paper).
+- **Only training patients** are used for pretraining, so the model never sees a test patient, not even without labels.
+- **Training loop** (`ssl3dct/train.py`): step-based, fp16 mixed precision, AdamW with linear warmup and cosine decay, gradient clipping, checkpoints with automatic resume, W&B logging, and DistributedDataParallel on 2 GPUs.
 
 ## Run
 
-On Kaggle, open `notebooks/01_prepare_data.ipynb` (CPU, internet on). Locally:
+On Kaggle: `notebooks/01_prepare_data.ipynb` (CPU) to build the patches, then `notebooks/02_pretrain_mae.ipynb` (2 × T4 GPUs). Locally:
 
 ```bash
 pip install -r requirements.txt
 python -m pytest -q
-python scripts/prepare_data.py --n-patients 250 --out data/processed
+python scripts/prepare_data.py --n-patients 500 --out data/processed
+torchrun --nproc_per_node 2 scripts/pretrain_mae.py --data data/processed --mask-ratio 0.75
 ```
 
 ## Files
@@ -55,5 +65,9 @@ python scripts/prepare_data.py --n-patients 250 --out data/processed
 | `ssl3dct/preprocess.py` | Resampling, HU windowing, patch extraction, labels, patient split |
 | `ssl3dct/lidc.py` | pylidc: load a scan, group annotations into nodules, cut patches |
 | `ssl3dct/download.py` | Download LIDC-IDRI CT series from the Imaging Data Commons |
+| `ssl3dct/data.py` | PyTorch datasets for crops and nodules, augmentation, label fractions |
+| `ssl3dct/models.py` | 3D MAE, its loss, and the nodule classifier that reuses its encoder |
+| `ssl3dct/train.py` | Training loop: AMP, LR schedule, checkpoints, W&B, DDP |
 | `scripts/prepare_data.py` | Batch download + preprocessing, resumable |
-| `tests/` | Unit tests for the preprocessing and the pylidc layer |
+| `scripts/pretrain_mae.py` | MAE pretraining on one or two GPUs, resumable |
+| `tests/` | Unit tests: preprocessing, pylidc layer, model, loss, training loop and resume |
