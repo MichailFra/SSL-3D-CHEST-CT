@@ -15,7 +15,7 @@ This project pretrains a 3D masked autoencoder (MAE) on unlabelled chest CT crop
 | DICOM → 1 mm isotropic volumes → lung window → 64³ patches, with unit tests | ✅ done |
 | PyTorch training loop: mixed precision, warmup + cosine LR, gradient clipping, checkpoint/resume, W&B, multi-GPU (DDP) | ✅ done |
 | 3D MAE pretraining (MONAI), mask-ratio ablation 60 / 75 / 90% | code ✅, runs ⏳ |
-| Nodule malignancy classification with 10 / 25 / 100% of labels: pretrained vs from scratch (fine-tuning and linear probe) | code ✅, runs ⏳ |
+| Nodule malignancy classification with 10 / 25 / 100% of labels: pretrained vs from scratch vs a public CT foundation model (fine-tuning and linear probe) | code ✅, runs ⏳ |
 | Patient-level splits, bootstrap 95% CIs, calibration (ECE), MC dropout uncertainty | code ✅, runs ⏳ |
 
 ## Data pipeline
@@ -51,8 +51,10 @@ A 3D masked autoencoder (MAE, He et al. 2022) learns from the unlabelled crops a
 
 Two ways to measure what pretraining gives, each with 10%, 25% and 100% of the training labels:
 
-- **Linear probe** (`scripts/linear_probe.py`): the encoder is frozen and a logistic regression is trained on its features. Fast, so each label fraction is repeated with 5 different random subsets of nodules. Compared encoders: random initialisation and the three MAE models (mask ratio 60 / 75 / 90%).
-- **Fine-tuning** (`scripts/finetune.py`): the whole network is trained, starting from the MAE weights or from scratch, with the same architecture and number of steps. The checkpoint with the best validation AUC is evaluated once on the test set.
+- **Linear probe** (`scripts/linear_probe.py`): the encoder is frozen and a logistic regression is trained on its features. Fast, so each label fraction is repeated with 5 different random subsets of nodules. Compared encoders: random initialisation, the three MAE models (mask ratio 60 / 75 / 90%) and a public foundation model (below).
+- **Fine-tuning** (`scripts/finetune.py`): the whole network is trained, starting from the MAE weights, from scratch (same architecture and number of steps) or from the foundation model. The checkpoint with the best validation AUC is evaluated once on the test set.
+
+**Foundation model baseline** (`ssl3dct/foundation.py`): the Swin UNETR encoder that Tang et al. (CVPR 2022) pretrained with self-supervision on about 5,000 CT scans, with weights published by MONAI. It gets the same small head and the same evaluation. It is a much larger model trained on far more data, so it shows how close a small MAE pretrained only on this dataset gets. Its weights are loaded as plain tensors (`weights_only=True`) and our patches are rescaled to the intensity range it was pretrained with.
 
 Reported on the test patients:
 
@@ -84,6 +86,7 @@ python scripts/finetune.py --data data/processed --init checkpoints/mae-mask75/m
 | `ssl3dct/models.py` | 3D MAE, its loss, and the nodule classifier that reuses its encoder |
 | `ssl3dct/train.py` | Training loop: AMP, LR schedule, checkpoints, W&B, DDP |
 | `ssl3dct/metrics.py` | AUC with bootstrap CI, calibration (ECE), MC dropout |
+| `ssl3dct/foundation.py` | Swin UNETR foundation model (pretrained CT encoder) as a comparison |
 | `scripts/prepare_data.py` | Batch download + preprocessing, resumable |
 | `scripts/pretrain_mae.py` | MAE pretraining on one or two GPUs, resumable |
 | `scripts/linear_probe.py` | Frozen-encoder evaluation over label fractions and subsets |

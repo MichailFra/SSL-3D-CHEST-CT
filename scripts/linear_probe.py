@@ -6,10 +6,12 @@ of the training labels. Because this takes seconds, every label fraction is
 repeated with several random subsets of nodules.
 
     python scripts/linear_probe.py --data DATA \
-        --encoder random=none --encoder mae75=checkpoints/mae-mask75/mae_final.pt
+        --encoder random=none --encoder mae75=checkpoints/mae-mask75/mae_final.pt \
+        --encoder swin_fm=swin:model_swinvit.pt
 
 `random=none` is a randomly initialised encoder: a baseline that shows how much
-of the result comes from pretraining.
+of the result comes from pretraining. `swin:` loads the public Swin UNETR
+foundation model (ssl3dct/foundation.py) for comparison.
 """
 
 import argparse
@@ -33,7 +35,8 @@ from ssl3dct.train import make_loader, save_json  # noqa: E402
 def parse_args():
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawTextHelpFormatter)
     p.add_argument("--data", required=True)
-    p.add_argument("--encoder", action="append", required=True, help="name=path, or name=none for random init")
+    p.add_argument("--encoder", action="append", required=True,
+                   help="name=path to MAE weights, name=none for random init, name=swin:<path> for the foundation model")
     p.add_argument("--fractions", type=float, nargs="+", default=[0.1, 0.25, 1.0])
     p.add_argument("--seeds", type=int, default=5, help="random label subsets per fraction")
     p.add_argument("--out", default="results/linear_probe")
@@ -74,7 +77,7 @@ def main():
     for spec in args.encoder:
         name, path = spec.split("=", 1)
         torch.manual_seed(0)
-        encoder = models.NoduleClassifier(models.load_mae(None if path == "none" else path, tiny=args.tiny))
+        encoder = models.build_classifier("scratch" if path == "none" else path, tiny=args.tiny)
         encoder.to(device)
         feats = {s: extract(encoder, ds, device) for s, ds in splits.items()}
         labels = {s: ds.labels for s, ds in splits.items()}

@@ -101,3 +101,15 @@ class NoduleClassifier(nn.Module):
 
     def forward(self, x: torch.Tensor) -> torch.Tensor:
         return self.head(self.features(x)).squeeze(-1)
+
+
+def build_classifier(init: str, tiny: bool = False) -> nn.Module:
+    """The classifier to fine-tune or probe.
+
+    init: 'scratch' (random weights), a path to our MAE weights, or
+    'swin:<path>' for the pretrained Swin UNETR foundation model.
+    """
+    if init.startswith("swin:"):
+        from .foundation import SwinClassifier
+        return SwinClassifier(init[len("swin:"):])
+    return NoduleClassifier(load_mae(None if init == "scratch" else init, tiny=tiny))

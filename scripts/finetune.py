@@ -2,6 +2,7 @@
 
     python scripts/finetune.py --data DATA --init checkpoints/mae-mask75/mae_final.pt --label-fraction 0.1
     python scripts/finetune.py --data DATA --init scratch --label-fraction 0.1
+    python scripts/finetune.py --data DATA --init swin:model_swinvit.pt --label-fraction 0.1
 
 The whole network is trained. The checkpoint with the best validation AUC is kept
 and evaluated once on the test set: AUC with a bootstrap 95% CI, calibration (ECE)
@@ -26,7 +27,8 @@ from ssl3dct.train import Logger, Trainer, make_loader, save_json  # noqa: E402
 def parse_args():
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawTextHelpFormatter)
     p.add_argument("--data", required=True)
-    p.add_argument("--init", required=True, help="'scratch' or path to MAE weights")
+    p.add_argument("--init", required=True,
+                   help="'scratch', path to MAE weights, or 'swin:<path>' for the Swin UNETR foundation model")
     p.add_argument("--name", help="run name (default: from --init)")
     p.add_argument("--label-fraction", type=float, default=1.0)
     p.add_argument("--seed", type=int, default=0, help="which labelled subset and model init")
@@ -48,13 +50,17 @@ def main():
     torch.manual_seed(args.seed)
     device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
 
-    init_name = args.name or ("scratch" if args.init == "scratch" else Path(args.init).parent.name)
+    if args.name:
+        init_name = args.name
+    elif args.init == "scratch" or args.init.startswith("swin:"):
+        init_name = "scratch" if args.init == "scratch" else "swin-fm"
+    else:
+        init_name = Path(args.init).parent.name
     run_name = f"ft-{init_name}-labels{int(args.label_fraction * 100)}-seed{args.seed}"
     out_dir = Path(args.out) / run_name
     out_dir.mkdir(parents=True, exist_ok=True)
 
-    mae = models.load_mae(None if args.init == "scratch" else args.init, tiny=args.tiny)
-    model = models.NoduleClassifier(mae)
+    model = models.build_classifier(args.init, tiny=args.tiny)
 
     train_set = NoduleDataset(args.data, "train", args.label_fraction, augment_data=True, seed=args.seed)
     val_set = NoduleDataset(args.data, "val")
