@@ -1,0 +1,16 @@
+# Data preparation (CPU)
+numpy
+scipy
+pandas
+pydicom
+pylidc          # LIDC-IDRI nodule annotations
+idc-index       # download from NCI Imaging Data Commons (fast mirror of TCIA)
+
+# Training (GPU)
+torch
+monai           # 3D masked autoencoder
+wandb           # experiment tracking
+scikit-learn
+
+# Tests
+pytest
