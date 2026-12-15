@@ -75,13 +75,15 @@ class NoduleDataset(Dataset):
         if label_fraction < 1.0:
             table = stratified_subset(table, label_fraction, seed)
 
-        patches, labels = [], []
+        patches, tables = [], []
         for pid, rows in table.groupby("patient_id"):
             with np.load(processed_dir / "patients" / f"{pid}.npz", allow_pickle=True) as d:
                 patches.append(d["nodules"][rows["index"].to_numpy()])
-            labels.append(rows["label"].to_numpy())
+            tables.append(rows)
         self.patches = np.concatenate(patches)
-        self.labels = np.concatenate(labels).astype(np.float32)
+        # Row i of `table` describes patch i (same order), e.g. for picking label subsets.
+        self.table = pd.concat(tables).reset_index(drop=True)
+        self.labels = self.table["label"].to_numpy().astype(np.float32)
         self.augment = augment_data
 
     def __len__(self):

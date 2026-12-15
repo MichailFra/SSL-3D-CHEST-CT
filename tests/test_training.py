@@ -13,8 +13,7 @@ from ssl3dct.data import CropDataset, NoduleDataset  # noqa: E402
 from ssl3dct.train import Trainer, make_loader, warmup_cosine  # noqa: E402
 
 REPO = Path(__file__).resolve().parents[1]
-TINY = dict(hidden_size=48, mlp_dim=96, num_layers=2, num_heads=4, decoder_hidden_size=36,
-            decoder_mlp_dim=64, decoder_num_layers=1, decoder_num_heads=4)
+TINY = models.TINY
 
 
 def test_patchify_round_trip():

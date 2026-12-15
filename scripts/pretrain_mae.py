@@ -48,9 +48,7 @@ def main():
     out_dir = Path(args.out) / run_name
     out_dir.mkdir(parents=True, exist_ok=True)
 
-    overrides = dict(hidden_size=48, mlp_dim=96, num_layers=2, num_heads=4, decoder_hidden_size=36,
-                     decoder_mlp_dim=64, decoder_num_layers=1, decoder_num_heads=4) if args.tiny else {}
-    model = models.build_mae(args.mask_ratio, **overrides)
+    model = models.build_mae(args.mask_ratio, **(models.TINY if args.tiny else {}))
     p = model.patch_size[0]
 
     def loss_fn(net, x):

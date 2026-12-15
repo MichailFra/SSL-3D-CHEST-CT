@@ -9,6 +9,9 @@ from torch import nn
 # Hidden sizes must be divisible by 6 (3D sin-cos position embedding) and by the head count.
 ENCODER = dict(img_size=64, patch_size=8, hidden_size=384, mlp_dim=1536, num_layers=8, num_heads=6)
 DECODER = dict(decoder_hidden_size=192, decoder_mlp_dim=768, decoder_num_layers=2, decoder_num_heads=6)
+# Very small version, only for quick tests on CPU.
+TINY = dict(hidden_size=48, mlp_dim=96, num_layers=2, num_heads=4, decoder_hidden_size=36,
+            decoder_mlp_dim=64, decoder_num_layers=1, decoder_num_heads=4)
 
 
 def build_mae(mask_ratio: float = 0.75, **overrides):
@@ -22,6 +25,18 @@ def build_mae(mask_ratio: float = 0.75, **overrides):
     for name, param in mae.named_parameters():
         if "norm_cross_attn" in name:
             param.requires_grad_(False)
+    return mae
+
+
+def load_mae(path=None, tiny: bool = False):
+    """A MAE with pretrained weights from `path`, or randomly initialised if path is None.
+
+    Accepts both the final weights (mae_final.pt) and a training checkpoint (last.pt).
+    """
+    mae = build_mae(**(TINY if tiny else {}))
+    if path is not None:
+        state = torch.load(path, map_location="cpu", weights_only=False)
+        mae.load_state_dict(state["model"] if "model" in state else state)
     return mae
 
 

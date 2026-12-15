@@ -1,6 +1,6 @@
 # Self-Supervised Pretraining on 3D Chest CT
 
-> **Work in progress.** The data pipeline and the training code are done; pretraining runs and evaluation are next.
+> **Work in progress.** The data pipeline, training and evaluation code are done and tested; the GPU runs on Kaggle are next.
 
 Does self-supervised pretraining help a 3D model classify lung nodules when only a few labels are available?
 
@@ -15,8 +15,8 @@ This project pretrains a 3D masked autoencoder (MAE) on unlabelled chest CT crop
 | DICOM → 1 mm isotropic volumes → lung window → 64³ patches, with unit tests | ✅ done |
 | PyTorch training loop: mixed precision, warmup + cosine LR, gradient clipping, checkpoint/resume, W&B, multi-GPU (DDP) | ✅ done |
 | 3D MAE pretraining (MONAI), mask-ratio ablation 60 / 75 / 90% | code ✅, runs ⏳ |
-| Nodule malignancy classification with 10 / 25 / 100% of labels: pretrained vs from scratch | ⏳ |
-| Patient-level splits, bootstrap 95% CIs, calibration (ECE), MC dropout uncertainty | ⏳ |
+| Nodule malignancy classification with 10 / 25 / 100% of labels: pretrained vs from scratch (fine-tuning and linear probe) | code ✅, runs ⏳ |
+| Patient-level splits, bootstrap 95% CIs, calibration (ECE), MC dropout uncertainty | code ✅, runs ⏳ |
 
 ## Data pipeline
 
@@ -47,15 +47,30 @@ A 3D masked autoencoder (MAE, He et al. 2022) learns from the unlabelled crops a
 - **Only training patients** are used for pretraining, so the model never sees a test patient, not even without labels.
 - **Training loop** (`ssl3dct/train.py`): step-based, fp16 mixed precision, AdamW with linear warmup and cosine decay, gradient clipping, checkpoints with automatic resume, W&B logging, and DistributedDataParallel on 2 GPUs.
 
+## Evaluation
+
+Two ways to measure what pretraining gives, each with 10%, 25% and 100% of the training labels:
+
+- **Linear probe** (`scripts/linear_probe.py`): the encoder is frozen and a logistic regression is trained on its features. Fast, so each label fraction is repeated with 5 different random subsets of nodules. Compared encoders: random initialisation and the three MAE models (mask ratio 60 / 75 / 90%).
+- **Fine-tuning** (`scripts/finetune.py`): the whole network is trained, starting from the MAE weights or from scratch, with the same architecture and number of steps. The checkpoint with the best validation AUC is evaluated once on the test set.
+
+Reported on the test patients:
+
+- **AUC** with a **bootstrap 95% confidence interval** (2000 resamples of the test nodules).
+- **Expected calibration error (ECE):** whether a predicted 70% malignancy really means malignant 70% of the time.
+- **MC dropout:** the classifier is run 30 times with dropout on; the spread of its answers is its uncertainty. The check is whether wrong predictions are more uncertain, and whether AUC is higher on the 80% most certain nodules.
+
 ## Run
 
-On Kaggle: `notebooks/01_prepare_data.ipynb` (CPU) to build the patches, then `notebooks/02_pretrain_mae.ipynb` (2 × T4 GPUs). Locally:
+On Kaggle: `notebooks/01_prepare_data.ipynb` (CPU) builds the patches, `02_pretrain_mae.ipynb` (2 × T4) pretrains, `03_evaluate.ipynb` (2 × T4) runs the linear probe and fine-tuning. Locally:
 
 ```bash
 pip install -r requirements.txt
 python -m pytest -q
 python scripts/prepare_data.py --n-patients 500 --out data/processed
 torchrun --nproc_per_node 2 scripts/pretrain_mae.py --data data/processed --mask-ratio 0.75
+python scripts/linear_probe.py --data data/processed --encoder random=none --encoder mae75=checkpoints/mae-mask75/mae_final.pt
+python scripts/finetune.py --data data/processed --init checkpoints/mae-mask75/mae_final.pt --label-fraction 0.1
 ```
 
 ## Files
@@ -68,6 +83,9 @@ torchrun --nproc_per_node 2 scripts/pretrain_mae.py --data data/processed --mask
 | `ssl3dct/data.py` | PyTorch datasets for crops and nodules, augmentation, label fractions |
 | `ssl3dct/models.py` | 3D MAE, its loss, and the nodule classifier that reuses its encoder |
 | `ssl3dct/train.py` | Training loop: AMP, LR schedule, checkpoints, W&B, DDP |
+| `ssl3dct/metrics.py` | AUC with bootstrap CI, calibration (ECE), MC dropout |
 | `scripts/prepare_data.py` | Batch download + preprocessing, resumable |
 | `scripts/pretrain_mae.py` | MAE pretraining on one or two GPUs, resumable |
-| `tests/` | Unit tests: preprocessing, pylidc layer, model, loss, training loop and resume |
+| `scripts/linear_probe.py` | Frozen-encoder evaluation over label fractions and subsets |
+| `scripts/finetune.py` | Full fine-tuning (pretrained or from scratch), test metrics |
+| `tests/` | Unit tests: preprocessing, pylidc layer, model, loss, training loop and resume, metrics, end-to-end runs of every script |
