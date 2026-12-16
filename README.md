@@ -36,7 +36,7 @@ The training loop (`ssl3dct/train.py`) is written in plain PyTorch: mixed precis
 
 Both are run for the MAE encoder, the same architecture with random weights, and the Swin UNETR encoder from Tang et al. (2022), which was pretrained on about 5,000 CT scans. That last one is a much bigger model trained on much more data, so it shows how close a small model pretrained on one dataset can get.
 
-**Metrics.** Test AUC with a bootstrap 95% confidence interval, expected calibration error (ECE), and MC dropout (30 forward passes with dropout on) to check whether the model is less certain on the cases it gets wrong.
+**Metrics.** Test AUC with a bootstrap 95% confidence interval, expected calibration error (ECE) before and after Platt scaling on the validation set, and MC dropout (30 forward passes with dropout on) to check whether the model is less certain on the cases it gets wrong.
 
 ## Results
 
