@@ -7,14 +7,15 @@ I pretrain a 3D masked autoencoder on random crops of chest CT, then use its enc
 Status: the code is finished and tested. The GPU runs on Kaggle are in progress, and results will be added here.
 
 ```mermaid
-flowchart TD
-    A[Chest CT scans, LIDC-IDRI] --> B[Preprocessing: 1 mm voxels, lung window]
-    B --> C[Random 64³ crops, no labels]
-    B --> D[64³ nodule patches, benign / malignant]
-    C --> E[Masked autoencoder pretraining]
-    E --> F[Nodule classifier with 10%, 25%, 100% of labels]
-    D --> F
-    F --> G[Compared with training from scratch and a CT foundation model]
+flowchart LR
+    A[Chest CT scans<br/>LIDC-IDRI, DICOM] --> B[Preprocessing<br/>1 mm voxels, lung window]
+    B --> C[Random 64³ crops<br/>no labels]
+    B --> D[64³ nodule patches<br/>benign / malignant]
+    C --> E[Masked autoencoder<br/>pretraining]
+    E --> F[Pretrained encoder]
+    F --> G[Nodule classifier<br/>10%, 25%, 100% of labels]
+    D --> G
+    G --> H[Compared with training from scratch<br/>and a CT foundation model]
 ```
 
 ## Data
