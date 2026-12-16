@@ -7,15 +7,14 @@ I pretrain a 3D masked autoencoder on random crops of chest CT, then use its enc
 Status: the code is finished and tested. The GPU runs on Kaggle are in progress, and results will be added here.
 
 ```mermaid
-flowchart LR
-    A[Chest CT scans<br/>LIDC-IDRI, DICOM] --> B[Preprocessing<br/>1 mm voxels, lung window]
-    B --> C[Random 64³ crops<br/>no labels]
-    B --> D[64³ nodule patches<br/>benign / malignant]
-    C --> E[Masked autoencoder<br/>pretraining]
-    E --> F[Pretrained encoder]
-    F --> G[Nodule classifier<br/>10%, 25%, 100% of labels]
-    D --> G
-    G --> H[Compared with training from scratch<br/>and a CT foundation model]
+flowchart TD
+    A[Chest CT scans, LIDC-IDRI] --> B[Preprocessing: 1 mm voxels, lung window]
+    B --> C[Random 64³ crops, no labels]
+    B --> D[64³ nodule patches, benign / malignant]
+    C --> E[Masked autoencoder pretraining]
+    E --> F[Nodule classifier with 10%, 25%, 100% of labels]
+    D --> F
+    F --> G[Compared with training from scratch and a CT foundation model]
 ```
 
 ## Data
@@ -89,8 +88,9 @@ tests/            unit tests and small end-to-end runs of each script
 
 ## References
 
-- Armato et al., The Lung Image Database Consortium (LIDC) and Image Database Resource Initiative (IDRI), Medical Physics, 2011.
-- He et al., Masked Autoencoders Are Scalable Vision Learners, CVPR 2022.
-- Tang et al., Self-Supervised Pre-Training of Swin Transformers for 3D Medical Image Analysis, CVPR 2022.
-- Gal and Ghahramani, Dropout as a Bayesian Approximation, ICML 2016.
-- Guo et al., On Calibration of Modern Neural Networks, ICML 2017.
+- Armato et al., [The Lung Image Database Consortium (LIDC) and Image Database Resource Initiative (IDRI): A Completed Reference Database of Lung Nodules on CT Scans](https://doi.org/10.1118/1.3528204), Medical Physics, 2011.
+- Armato et al., [Data from LIDC-IDRI](https://doi.org/10.7937/K9/TCIA.2015.LO9QL9SX), The Cancer Imaging Archive, 2015 (dataset, CC BY 3.0).
+- He et al., [Masked Autoencoders Are Scalable Vision Learners](https://arxiv.org/abs/2111.06377), CVPR 2022.
+- Tang et al., [Self-Supervised Pre-Training of Swin Transformers for 3D Medical Image Analysis](https://arxiv.org/abs/2111.14791), CVPR 2022.
+- Gal and Ghahramani, [Dropout as a Bayesian Approximation](https://arxiv.org/abs/1506.02142), ICML 2016.
+- Guo et al., [On Calibration of Modern Neural Networks](https://arxiv.org/abs/1706.04599), ICML 2017.
