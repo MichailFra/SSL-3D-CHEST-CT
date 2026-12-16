@@ -108,15 +108,17 @@ def main():
     # Final evaluation on the test set, once, with the best validation weights.
     model.load_state_dict(torch.load(out_dir / "best.pt", map_location=device))
     y, p, _ = metrics.predict(model, test_loader, device)
+    y_val, p_val, _ = metrics.predict(model, val_loader, device)  # for Platt calibration of the ECE
     y_mc, p_mc, std = metrics.predict(model, test_loader, device, mc_samples=args.mc_samples)
     results = {"run": run_name, "init": init_name, "label_fraction": args.label_fraction, "seed": args.seed,
                "best_val_auc": best["auc"], "best_step": best.get("step"),
-               "test": metrics.summarize(y, p, seed=args.seed),
+               "test": metrics.summarize(y, p, seed=args.seed, y_val=y_val, p_val=p_val),
                "test_mc_dropout": {**metrics.summarize(y_mc, p_mc, seed=args.seed),
                                    **metrics.uncertainty_report(y_mc, p_mc, std)}}
     save_json(results, out_dir / "results.json")
     t = results["test"]
-    print(f"TEST AUC {t['auc']:.3f} [{t['auc_ci_low']:.3f}, {t['auc_ci_high']:.3f}]  ECE {t['ece']:.3f}")
+    print(f"TEST AUC {t['auc']:.3f} [{t['auc_ci_low']:.3f}, {t['auc_ci_high']:.3f}]  "
+          f"ECE {t['ece']:.3f} (calibrated {t['ece_calibrated']:.3f})")
     logger.log({f"test/{k}": v for k, v in t.items() if isinstance(v, float)}, trainer.step)
     logger.finish()
 

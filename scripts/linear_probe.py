@@ -90,7 +90,8 @@ def main():
                 scaler, clf, val_auc = fit_probe(feats["train"][keep], labels["train"][keep],
                                                  feats["val"], labels["val"])
                 p = clf.predict_proba(scaler.transform(feats["test"]))[:, 1]
-                res = metrics.summarize(labels["test"], p, seed=seed)
+                p_val = clf.predict_proba(scaler.transform(feats["val"]))[:, 1]
+                res = metrics.summarize(labels["test"], p, seed=seed, y_val=labels["val"], p_val=p_val)
                 rows.append({"encoder": name, "label_fraction": fraction, "seed": seed,
                              "n_train": len(keep), "val_auc": val_auc, **res})
                 print(f"  {int(fraction * 100):>3}% labels, seed {seed}: test AUC {res['auc']:.3f} "
@@ -98,7 +99,9 @@ def main():
 
     table = pd.DataFrame(rows)
     table.to_csv(out_dir / "linear_probe.csv", index=False)
-    summary = table.groupby(["encoder", "label_fraction"])["auc"].agg(["mean", "std", "count"]).reset_index()
+    summary = table.groupby(["encoder", "label_fraction"]).agg(
+        auc_mean=("auc", "mean"), auc_std=("auc", "std"), ece_calibrated=("ece_calibrated", "mean"),
+        runs=("auc", "count")).reset_index()
     summary.to_csv(out_dir / "linear_probe_summary.csv", index=False)
     save_json({"encoders": args.encoder, "fractions": args.fractions, "seeds": args.seeds},
               out_dir / "config.json")

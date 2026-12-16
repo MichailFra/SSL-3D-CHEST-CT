@@ -40,12 +40,34 @@ def expected_calibration_error(y, p, n_bins: int = 10) -> float:
     return float(ece)
 
 
-def summarize(y, p, seed: int = 0) -> dict:
+def platt_calibrate(y_val, p_val, p_test):
+    """Recalibrate test probabilities with Platt scaling fitted on the validation set.
+
+    Training weights the rarer malignant class up, which on purpose pushes
+    probabilities upwards. A logistic fit on the validation logits (a * logit + b)
+    undoes that shift. It is monotonic, so AUC does not change; only ECE does.
+    """
+    from sklearn.linear_model import LogisticRegression
+
+    def logit(p):
+        p = np.clip(np.asarray(p, dtype=float), 1e-6, 1 - 1e-6)
+        return np.log(p / (1 - p))[:, None]
+
+    platt = LogisticRegression(C=1e6, max_iter=1000).fit(logit(p_val), np.asarray(y_val))
+    return platt.predict_proba(logit(p_test))[:, 1]
+
+
+def summarize(y, p, seed: int = 0, y_val=None, p_val=None) -> dict:
+    """AUC with bootstrap CI, ECE and accuracy. With validation predictions, also the
+    ECE after Platt scaling (`ece_calibrated`)."""
     auc, lo, hi = bootstrap_ci(y, p, seed=seed)
-    return {"auc": auc, "auc_ci_low": lo, "auc_ci_high": hi,
-            "ece": expected_calibration_error(y, p),
-            "accuracy": float(((np.asarray(p) >= 0.5) == np.asarray(y)).mean()),
-            "n": int(len(y)), "n_malignant": int(np.sum(y))}
+    out = {"auc": auc, "auc_ci_low": lo, "auc_ci_high": hi,
+           "ece": expected_calibration_error(y, p),
+           "accuracy": float(((np.asarray(p) >= 0.5) == np.asarray(y)).mean()),
+           "n": int(len(y)), "n_malignant": int(np.sum(y))}
+    if p_val is not None:
+        out["ece_calibrated"] = expected_calibration_error(y, platt_calibrate(y_val, p_val, p))
+    return out
 
 
 @torch.no_grad()

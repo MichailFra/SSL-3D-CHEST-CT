@@ -27,6 +27,21 @@ def test_ece_is_zero_when_calibrated_and_large_when_overconfident():
     assert metrics.expected_calibration_error(y, np.full(100, 0.99)) == pytest.approx(0.69)
 
 
+def test_platt_scaling_fixes_shifted_probabilities_without_changing_auc():
+    rng = np.random.default_rng(0)
+    def sample(n):
+        y = rng.integers(0, 2, n)
+        logit = 2.0 * (y - 0.5) + rng.normal(0, 1, n)
+        return y, 1 / (1 + np.exp(-(logit + 2.0)))      # +2: pushed up, like class weighting
+    y_val, p_val = sample(400)
+    y, p = sample(400)
+    calibrated = metrics.platt_calibrate(y_val, p_val, p)
+    assert metrics.expected_calibration_error(y, calibrated) < metrics.expected_calibration_error(y, p) / 2
+    assert metrics.roc_auc_score(y, calibrated) == pytest.approx(metrics.roc_auc_score(y, p))
+    res = metrics.summarize(y, p, y_val=y_val, p_val=p_val)
+    assert res["ece_calibrated"] < res["ece"]
+
+
 def test_uncertainty_report_keys():
     y = np.array([0, 0, 1, 1, 0, 1, 0, 1, 0, 1])
     p = np.array([.1, .2, .9, .8, .6, .4, .3, .7, .2, .9])
