@@ -6,6 +6,18 @@ I pretrain a 3D masked autoencoder on random crops of chest CT, then use its enc
 
 Status: the code is finished and tested. The GPU runs on Kaggle are in progress, and results will be added here.
 
+```mermaid
+flowchart LR
+    A[Chest CT scans<br/>LIDC-IDRI, DICOM] --> B[Preprocessing<br/>1 mm voxels, lung window]
+    B --> C[Random 64³ crops<br/>no labels]
+    B --> D[64³ nodule patches<br/>benign / malignant]
+    C --> E[Masked autoencoder<br/>pretraining]
+    E --> F[Pretrained encoder]
+    F --> G[Nodule classifier<br/>10%, 25%, 100% of labels]
+    D --> G
+    G --> H[Compared with training from scratch<br/>and a CT foundation model]
+```
+
 ## Data
 
 [LIDC-IDRI](https://www.cancerimagingarchive.net/collection/lidc-idri/): about 1,000 chest CT scans in DICOM, where up to four radiologists marked each nodule and rated its malignancy from 1 to 5. I use 500 patients.
@@ -21,11 +33,15 @@ Preprocessing, per patient (`scripts/prepare_data.py`):
 
 ![Example patches](docs/patches.png)
 
-Middle slice of some patches: three nodules (the third is a faint ground-glass nodule) and two random crops.
+Middle slice of some patches: three nodules and two random crops. The third image is a faint ground-glass nodule.
 
 ## Method
 
 **Pretraining.** A masked autoencoder (He et al., 2022) cuts each 64³ crop into 512 small cubes, hides 75% of them and learns to reconstruct the hidden part. This needs no labels. The model is MONAI's 3D `MaskedAutoEncoderViT` with a small ViT encoder (8 layers, width 384). I also train with 60% and 90% masking to see how the mask ratio matters. Only training patients are used, so the test patients are never seen.
+
+![What the encoder sees at each mask ratio](docs/masking.png)
+
+The middle slice of a 64³ patch (here one around a nodule), cut into cubes of 8×8×8 voxels. The grey cubes are hidden from the encoder, and the model has to rebuild them from the rest.
 
 The training loop (`ssl3dct/train.py`) is written in plain PyTorch: mixed precision, AdamW with warmup and cosine decay, gradient clipping, checkpoints that let a run continue after Kaggle stops it, W&B logging, and DistributedDataParallel on two GPUs.
 
@@ -40,7 +56,7 @@ Both are run for the MAE encoder, the same architecture with random weights, and
 
 ## Results
 
-Coming soon.
+Coming soon: test AUC for each model at 10%, 25% and 100% of labels, the mask-ratio comparison, calibration, and example reconstructions from the masked autoencoder.
 
 ## Running it
 
